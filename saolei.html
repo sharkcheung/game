@@ -2,13 +2,17 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>经典扫雷游戏</title>
     <style>
         * {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
         }
         
         body {
@@ -19,7 +23,15 @@
             justify-content: center;
             min-height: 100vh;
             background-color: #f0f0f0;
-            padding: 20px;
+            padding: 16px;
+            touch-action: manipulation;
+        }
+        
+        h1 {
+            margin-bottom: 16px;
+            text-align: center;
+            color: #333;
+            font-size: 24px;
         }
         
         .game-container {
@@ -66,6 +78,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
+            border-radius: 4px;
         }
         
         .reset-button:active {
@@ -74,22 +87,14 @@
         
         .game-board {
             display: grid;
-            grid-template-columns: repeat(9, 30px);
-            grid-template-rows: repeat(9, 30px);
             gap: 1px;
             background-color: #c0c0c0;
         }
         
-        @media (max-width: 400px) {
-            .game-board {
-                grid-template-columns: repeat(9, 28px);
-                grid-template-rows: repeat(9, 28px);
-            }
-        }
-        
+        /* 默认格子大小 */
         .cell {
-            width: 100%;
-            height: 100%;
+            width: 40px;
+            height: 40px;
             background-color: #c0c0c0;
             border: 2px solid;
             border-color: #ffffff #808080 #808080 #ffffff;
@@ -97,9 +102,44 @@
             align-items: center;
             justify-content: center;
             font-weight: bold;
-            font-size: 16px;
+            font-size: 20px;
             cursor: pointer;
             user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        
+        /* 小屏幕适配 */
+        @media (max-width: 600px) {
+            .cell {
+                width: 35px;
+                height: 35px;
+                font-size: 18px;
+            }
+        }
+        
+        @media (max-width: 500px) {
+            .cell {
+                width: 32px;
+                height: 32px;
+                font-size: 16px;
+            }
+        }
+        
+        @media (max-width: 400px) {
+            .cell {
+                width: 28px;
+                height: 28px;
+                font-size: 14px;
+            }
+        }
+        
+        @media (max-width: 350px) {
+            .cell {
+                width: 26px;
+                height: 26px;
+                font-size: 12px;
+            }
         }
         
         .cell.revealed {
@@ -130,21 +170,53 @@
             font-weight: bold;
             text-align: center;
             min-height: 24px;
+            color: #333;
+            font-size: 16px;
         }
         
         .instructions {
             margin-top: 20px;
             text-align: center;
             max-width: 400px;
+            color: #555;
+            font-size: 14px;
         }
         
         .instructions h3 {
             margin-bottom: 10px;
+            color: #333;
         }
         
         .instructions p {
             margin-bottom: 8px;
-            font-size: 14px;
+        }
+        
+        .difficulty {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        .difficulty button {
+            padding: 8px 12px;
+            background-color: #c0c0c0;
+            border: 2px solid;
+            border-color: #ffffff #808080 #808080 #ffffff;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            min-width: 80px;
+        }
+        
+        .difficulty button:active {
+            border-color: #808080 #ffffff #ffffff #808080;
+        }
+        
+        .difficulty button.active {
+            background-color: #a0a0a0;
+            border-color: #808080 #ffffff #ffffff #808080;
         }
     </style>
 </head>
@@ -153,9 +225,9 @@
     
     <div class="game-container">
         <div class="game-header">
-            <div class="mines-counter">010</div>
+            <div class="mines-counter" id="mines-counter">010</div>
             <button class="reset-button" id="reset-button">😊</button>
-            <div class="timer">000</div>
+            <div class="timer" id="timer">000</div>
         </div>
         
         <div class="game-board" id="game-board"></div>
@@ -163,25 +235,42 @@
         <div class="game-status" id="game-status"></div>
     </div>
     
+    <div class="difficulty">
+        <button id="easy-btn" class="active">简单</button>
+        <button id="medium-btn">中等</button>
+        <button id="hard-btn">困难</button>
+    </div>
+    
     <div class="instructions">
         <h3>游戏说明</h3>
-        <p>• 左键点击：揭开方块</p>
-        <p>• 右键点击/长按：标记地雷</p>
+        <p>• 点击：揭开方块</p>
+        <p>• 长按：标记地雷</p>
         <p>• 数字表示周围8个方块中的地雷数量</p>
         <p>• 目标：揭开所有非地雷方块</p>
     </div>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const ROWS = 9;
-            const COLS = 9;
-            const MINES = 10;
+            // 游戏配置
+            const difficulties = {
+                easy: { rows: 9, cols: 9, mines: 10 },
+                medium: { rows: 16, cols: 16, mines: 40 },
+                hard: { rows: 16, cols: 30, mines: 99 }
+            };
+            
+            let currentDifficulty = 'easy';
+            let ROWS = difficulties[currentDifficulty].rows;
+            let COLS = difficulties[currentDifficulty].cols;
+            let MINES = difficulties[currentDifficulty].mines;
             
             const gameBoard = document.getElementById('game-board');
             const resetButton = document.getElementById('reset-button');
-            const minesCounter = document.querySelector('.mines-counter');
-            const timerDisplay = document.querySelector('.timer');
+            const minesCounter = document.getElementById('mines-counter');
+            const timerDisplay = document.getElementById('timer');
             const gameStatus = document.getElementById('game-status');
+            const easyBtn = document.getElementById('easy-btn');
+            const mediumBtn = document.getElementById('medium-btn');
+            const hardBtn = document.getElementById('hard-btn');
             
             let board = [];
             let minesLeft = MINES;
@@ -189,6 +278,8 @@
             let gameOver = false;
             let timer = 0;
             let timerInterval = null;
+            let touchStartTime = 0;
+            let touchCell = null;
             
             // 初始化游戏
             function initGame() {
@@ -201,9 +292,13 @@
                 gameOver = false;
                 timer = 0;
                 timerDisplay.textContent = '000';
-                minesCounter.textContent = `0${minesLeft}`.slice(-3);
+                minesCounter.textContent = `00${minesLeft}`.slice(-3);
                 resetButton.textContent = '😊';
                 gameStatus.textContent = '';
+                
+                // 设置游戏板样式
+                gameBoard.style.gridTemplateColumns = `repeat(${COLS}, 1fr)`;
+                gameBoard.style.gridTemplateRows = `repeat(${ROWS}, 1fr)`;
                 
                 // 创建游戏板
                 for (let r = 0; r < ROWS; r++) {
@@ -222,20 +317,29 @@
                         });
                         
                         // 移动端触摸事件
-                        let touchStartTime;
-                        cell.addEventListener('touchstart', () => {
+                        cell.addEventListener('touchstart', (e) => {
+                            e.preventDefault();
                             touchStartTime = new Date().getTime();
-                        });
+                            touchCell = {r, c};
+                        }, { passive: false });
                         
                         cell.addEventListener('touchend', (e) => {
                             e.preventDefault();
-                            const touchDuration = new Date().getTime() - touchStartTime;
-                            if (touchDuration > 500) {
-                                handleRightClick(r, c);
-                            } else {
-                                handleLeftClick(r, c);
+                            if (touchCell && touchCell.r === r && touchCell.c === c) {
+                                const touchDuration = new Date().getTime() - touchStartTime;
+                                if (touchDuration > 500) {
+                                    handleRightClick(r, c);
+                                } else {
+                                    handleLeftClick(r, c);
+                                }
                             }
-                        });
+                            touchCell = null;
+                        }, { passive: false });
+                        
+                        cell.addEventListener('touchcancel', (e) => {
+                            e.preventDefault();
+                            touchCell = null;
+                        }, { passive: false });
                         
                         gameBoard.appendChild(cell);
                         board[r][c] = {
@@ -322,12 +426,12 @@
                     board[r][c].isFlagged = true;
                     board[r][c].element.classList.add('flagged');
                     minesLeft--;
-                    minesCounter.textContent = `0${minesLeft}`.slice(-3);
+                    minesCounter.textContent = `00${minesLeft}`.slice(-3);
                 } else if (board[r][c].isFlagged) {
                     board[r][c].isFlagged = false;
                     board[r][c].element.classList.remove('flagged');
                     minesLeft++;
-                    minesCounter.textContent = `0${minesLeft}`.slice(-3);
+                    minesCounter.textContent = `00${minesLeft}`.slice(-3);
                 }
                 
                 // 检查游戏是否胜利
@@ -413,8 +517,67 @@
             // 重置游戏
             resetButton.addEventListener('click', initGame);
             
+            // 难度选择
+            easyBtn.addEventListener('click', () => {
+                if (currentDifficulty !== 'easy') {
+                    currentDifficulty = 'easy';
+                    ROWS = difficulties[currentDifficulty].rows;
+                    COLS = difficulties[currentDifficulty].cols;
+                    MINES = difficulties[currentDifficulty].mines;
+                    easyBtn.classList.add('active');
+                    mediumBtn.classList.remove('active');
+                    hardBtn.classList.remove('active');
+                    initGame();
+                }
+            });
+            
+            mediumBtn.addEventListener('click', () => {
+                if (currentDifficulty !== 'medium') {
+                    currentDifficulty = 'medium';
+                    ROWS = difficulties[currentDifficulty].rows;
+                    COLS = difficulties[currentDifficulty].cols;
+                    MINES = difficulties[currentDifficulty].mines;
+                    easyBtn.classList.remove('active');
+                    mediumBtn.classList.add('active');
+                    hardBtn.classList.remove('active');
+                    initGame();
+                }
+            });
+            
+            hardBtn.addEventListener('click', () => {
+                if (currentDifficulty !== 'hard') {
+                    currentDifficulty = 'hard';
+                    ROWS = difficulties[currentDifficulty].rows;
+                    COLS = difficulties[currentDifficulty].cols;
+                    MINES = difficulties[currentDifficulty].mines;
+                    easyBtn.classList.remove('active');
+                    mediumBtn.classList.remove('active');
+                    hardBtn.classList.add('active');
+                    initGame();
+                }
+            });
+            
             // 初始化游戏
             initGame();
+            
+            // 阻止整个文档的默认触摸行为
+            document.addEventListener('touchstart', function(e) {
+                if (e.touches.length > 1) {
+                    e.preventDefault();
+                }
+            }, { passive: false });
+            
+            document.addEventListener('touchmove', function(e) {
+                if (e.touches.length > 1) {
+                    e.preventDefault();
+                }
+            }, { passive: false });
+            
+            document.addEventListener('touchend', function(e) {
+                if (e.touches.length > 1) {
+                    e.preventDefault();
+                }
+            }, { passive: false });
         });
     </script>
 </body>
